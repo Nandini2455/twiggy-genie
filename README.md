@@ -1,5 +1,10 @@
 # Twiggy & Genie
 
+**Live App:** https://twiggy-genie-84u5.onrender.com  
+**Remote MCP Endpoint:** `https://twiggy-genie-84u5.onrender.com/mcp`  
+**Eval Token Endpoint:** `POST https://twiggy-genie-84u5.onrender.com/api/eval/token`  
+**GitHub Repo:** https://github.com/Nandini2455/twiggy-genie
+
 AI-native food ordering platform for 6 Indian cities (**Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune**), seeded from the Twiggy v1 dataset (**120 restaurants**, **3,000 dishes**).
 
 It ships three integrated pieces in one deployable service:

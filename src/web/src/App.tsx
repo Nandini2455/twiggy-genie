@@ -6,8 +6,10 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Flame,
   KeyRound,
+  Link2,
   LogOut,
   MapPin,
   Mic,
@@ -24,6 +26,8 @@ import {
   Trash2,
   Users,
   Utensils,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -174,8 +178,41 @@ export default function App() {
   const [liveTraces, setLiveTraces] = useState<ToolCallTrace[]>([]);
   const [liveDraft, setLiveDraft] = useState('');
   const [recording, setRecording] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<unknown>(null);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  }, []);
+
+  const speakText = useCallback((msgId: string, rawText: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      showToast('Speech-out is not supported in this browser.');
+      return;
+    }
+    if (speakingMsgId === msgId) {
+      stopSpeaking();
+      return;
+    }
+    const clean = rawText
+      .replace(/[#>*_`~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 600);
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = 'en-IN';
+    utter.rate = 1.02;
+    utter.onend = () => setSpeakingMsgId(null);
+    utter.onerror = () => setSpeakingMsgId(null);
+    setSpeakingMsgId(msgId);
+    window.speechSynthesis.speak(utter);
+  }, [speakingMsgId, stopSpeaking, showToast]);
 
   // Explore view state
   const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
@@ -359,6 +396,9 @@ export default function App() {
             createdAt: new Date().toISOString(),
           },
         ]);
+        if (autoSpeak) {
+          speakText(payload.messageId, payload.reply);
+        }
         setCart(payload.cart);
         setEngineInfo({ engine: payload.engine, model: payload.model });
         if (payload.activeOrder) {
@@ -475,6 +515,13 @@ export default function App() {
     setGroupOrder(res);
     setShowGroupModal(true);
   };
+
+  // Public shareable group order route: /group/:code (no login required for friends)
+  const groupRouteMatch =
+    typeof window !== 'undefined' ? window.location.pathname.match(/^\/group\/([A-Za-z0-9-]+)\/?$/) : null;
+  if (groupRouteMatch) {
+    return <GroupJoinPage code={groupRouteMatch[1].toUpperCase()} />;
+  }
 
   if (loadingAuth) {
     return (
@@ -662,6 +709,20 @@ export default function App() {
                   )}
                   <div className="msg-bubble">
                     {m.role === 'assistant' ? renderSimpleMarkdown(m.content) : m.content}
+                    {m.role === 'assistant' && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: '2px 8px', fontSize: 11, gap: 4 }}
+                          title={speakingMsgId === m.id ? 'Stop reading aloud' : 'Read reply aloud'}
+                          onClick={() => speakText(m.id, m.content)}
+                        >
+                          {speakingMsgId === m.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                          {speakingMsgId === m.id ? 'Stop' : 'Listen'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                   {m.role === 'assistant' && m.preview && m.id === latestPreviewMsgId && (
                     <div className={`inline-preview-card ${m.preview.requiresHighValueConfirmation ? 'high-value' : ''}`}>
@@ -750,8 +811,20 @@ export default function App() {
                 />
                 <button
                   type="button"
+                  className={`icon-btn ${autoSpeak ? 'recording' : ''}`}
+                  title={autoSpeak ? 'Auto speech-out ON (click to mute)' : 'Enable auto speech-out (read replies aloud)'}
+                  onClick={() => {
+                    if (autoSpeak) stopSpeaking();
+                    setAutoSpeak((v) => !v);
+                    showToast(!autoSpeak ? 'Voice replies (speech-out) ON' : 'Voice replies muted');
+                  }}
+                >
+                  {autoSpeak ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                </button>
+                <button
+                  type="button"
                   className={`icon-btn ${recording ? 'recording' : ''}`}
-                  title="Voice ordering"
+                  title="Voice ordering (speech-in)"
                   onClick={handleVoiceToggle}
                 >
                   {recording ? <MicOff size={17} /> : <Mic size={17} />}
@@ -1442,10 +1515,39 @@ function GroupOrderModal({
           <button type="button" className="icon-btn" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="profile-card" style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 12, color: '#5f564d' }}>Share code with friends:</div>
+          <div style={{ fontSize: 12, color: '#5f564d' }}>Share this link with friends (no login needed):</div>
           <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: '0.06em', marginTop: 2 }}>{group.code}</div>
-          <div style={{ fontSize: 11.5, color: '#8a7f74', marginTop: 4 }}>
-            API: <code>POST /api/groups/{group.code}/items</code>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
+            <input
+              readOnly
+              value={`${window.location.origin}/group/${group.code}`}
+              style={{
+                flex: 1,
+                fontSize: 11.5,
+                padding: '6px 8px',
+                borderRadius: 8,
+                border: '1px solid #e7dfd4',
+                background: '#fff',
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                navigator.clipboard?.writeText(`${window.location.origin}/group/${group.code}`).catch(() => {});
+              }}
+            >
+              <Copy size={12} /> Copy
+            </button>
+            <a
+              href={`/group/${group.code}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-secondary btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <Link2 size={12} /> Open
+            </a>
           </div>
         </div>
         <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1475,6 +1577,131 @@ function GroupOrderModal({
             ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function GroupJoinPage({ code }: { code: string }) {
+  const [group, setGroup] = useState<{
+    code: string;
+    title: string;
+    items: Array<{ addedBy: string; dishName: string; quantity: number }>;
+  } | null>(null);
+  const [error, setError] = useState('');
+  const [addedBy, setAddedBy] = useState('');
+  const [dishName, setDishName] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await apiFetch<{
+        code: string;
+        title: string;
+        items: Array<{ addedBy: string; dishName: string; quantity: number }>;
+      }>(`/api/groups/${encodeURIComponent(code)}`);
+      setGroup(data);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Group order not found');
+    }
+  }, [code]);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dishName.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      const updated = await apiFetch<{
+        code: string;
+        title: string;
+        items: Array<{ addedBy: string; dishName: string; quantity: number }>;
+      }>(`/api/groups/${encodeURIComponent(code)}/items`, {
+        method: 'POST',
+        body: JSON.stringify({ addedBy: addedBy.trim() || 'Friend', dishName: dishName.trim(), quantity }),
+      });
+      setGroup(updated);
+      setDishName('');
+      setQuantity(1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add item');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#faf7f2', display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div className="modal-card" style={{ maxWidth: 520, width: '100%' }}>
+        <div className="brand-pill" style={{ marginBottom: 14 }}>
+          <div className="brand-logo"><Utensils size={18} /></div>
+          <span className="brand-wordmark">Twiggy Group Order</span>
+          <span className="badge badge-info">{code}</span>
+        </div>
+
+        {error && <div className="error-banner">{error}</div>}
+
+        {group ? (
+          <>
+            <h2 style={{ fontSize: 22, marginBottom: 4 }}>{group.title}</h2>
+            <p style={{ fontSize: 13, color: '#5f564d', marginTop: 0, marginBottom: 16 }}>
+              Add your dish to the shared bag — updates refresh automatically every 5 seconds.
+            </p>
+
+            <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="field-row">
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Your Name</label>
+                  <input required value={addedBy} onChange={(e) => setAddedBy(e.target.value)} placeholder="Priya" />
+                </div>
+                <div className="field" style={{ margin: 0 }}>
+                  <label>Qty</label>
+                  <input type="number" min={1} max={20} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} />
+                </div>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label>Dish Name</label>
+                <input required value={dishName} onChange={(e) => setDishName(e.target.value)} placeholder="Paneer Biryani" />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Adding…' : 'Add to Shared Bag'}
+              </button>
+            </form>
+
+            <div style={{ marginTop: 20 }}>
+              <h3 style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#8a7f74', marginBottom: 8 }}>
+                Shared Bag ({group.items.reduce((s, i) => s + i.quantity, 0)} items)
+              </h3>
+              {group.items.length === 0 ? (
+                <div className="empty-state" style={{ border: '1px dashed #e7dfd4', borderRadius: 12 }}>
+                  No items yet — be the first to add your pick!
+                </div>
+              ) : (
+                group.items.map((it, idx) => (
+                  <div key={idx} className="cart-item">
+                    <span className="cart-item-title">{it.quantity}× {it.dishName}</span>
+                    <span className="badge badge-neutral">{it.addedBy}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        ) : !error ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#8a7f74' }}>Loading group order…</div>
+        ) : null}
+
+        <div style={{ marginTop: 18, textAlign: 'center' }}>
+          <a href="/" style={{ fontSize: 12.5, color: '#ff5722', textDecoration: 'none', fontWeight: 600 }}>
+            ← Open Twiggy &amp; Genie
+          </a>
+        </div>
       </div>
     </div>
   );

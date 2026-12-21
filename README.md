@@ -10,7 +10,7 @@ AI-native food ordering platform for 6 Indian cities (**Bengaluru, Mumbai, Delhi
 It ships three integrated pieces in one deployable service:
 1. **Twiggy Commerce API** — auth, user profiles (diet, allergens, default budget, address), restaurant/menu search with filters and distance-based ETA, single-restaurant carts, orders, and a live lifecycle simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`).
 2. **Twiggy Remote MCP Server** — stateless Streamable HTTP endpoint at `/mcp` using the official `@modelcontextprotocol/sdk`, authenticated per user with Bearer tokens and exposing all 8 required tools with Zod schemas and hard server-side guardrails.
-3. **Genie Web App** — responsive React interface featuring streaming chat, collapsible MCP tool-call traces with latency & guardrail badges, live cart panel, inline confirmation previews, live SSE order tracking, explore-menus browser, preference memory ("your usual"), voice input, Hinglish understanding, time-of-day suggestions, and shareable group orders.
+3. **Genie Web App** — responsive React interface featuring streaming chat, collapsible MCP tool-call traces with latency & guardrail badges, live cart panel, inline confirmation previews, live SSE order tracking, explore-menus browser, preference memory ("your usual"), voice ordering (**speech-in + speech-out TTS**), Hinglish understanding, time-of-day suggestions, and **shareable group orders** (`/group/:code`).
 
 ---
 

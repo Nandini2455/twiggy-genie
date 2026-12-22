@@ -184,6 +184,24 @@ export default function App() {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<unknown>(null);
 
+  // Explore view state
+  const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
+  const [selectedRest, setSelectedRest] = useState<RestaurantItem | null>(null);
+  const [menuDishes, setMenuDishes] = useState<MenuDish[]>([]);
+  const [restFilter, setRestFilter] = useState({ q: '', cuisine: '', maxPrice: '' });
+
+  // Modals
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showMcpModal, setShowMcpModal] = useState(false);
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [groupOrder, setGroupOrder] = useState<{ code: string; title: string; items: Array<{ addedBy: string; dishName: string; quantity: number }> } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+  }, []);
+
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -214,24 +232,6 @@ export default function App() {
     setSpeakingMsgId(msgId);
     window.speechSynthesis.speak(utter);
   }, [speakingMsgId, stopSpeaking, showToast]);
-
-  // Explore view state
-  const [restaurants, setRestaurants] = useState<RestaurantItem[]>([]);
-  const [selectedRest, setSelectedRest] = useState<RestaurantItem | null>(null);
-  const [menuDishes, setMenuDishes] = useState<MenuDish[]>([]);
-  const [restFilter, setRestFilter] = useState({ q: '', cuisine: '', maxPrice: '' });
-
-  // Modals
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showMcpModal, setShowMcpModal] = useState(false);
-  const [showGroupModal, setShowGroupModal] = useState(false);
-  const [groupOrder, setGroupOrder] = useState<{ code: string; title: string; items: Array<{ addedBy: string; dishName: string; quantity: number }> } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
-  }, []);
 
   const loadWorkspace = useCallback(async (activeToken: string) => {
     const [meRes, cartRes, ordRes, histRes, sugRes] = await Promise.all([

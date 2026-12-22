@@ -1107,11 +1107,16 @@ async function runWithLiveLlm(ctx: {
 
   if (provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(CONFIG.geminiApiKey)}`;
-    const functionDeclarations = tools.map((t) => ({
-      name: t.name,
-      description: t.description ?? '',
-      parameters: cleanSchemaForGemini(t.inputSchema as Record<string, unknown>),
-    }));
+    const functionDeclarations = tools.map((t) => {
+      const cleaned = cleanSchemaForGemini(t.inputSchema as Record<string, unknown>);
+      const hasProps =
+        cleaned.properties &&
+        typeof cleaned.properties === 'object' &&
+        Object.keys(cleaned.properties as Record<string, unknown>).length > 0;
+      return hasProps
+        ? { name: t.name, description: t.description ?? '', parameters: cleaned }
+        : { name: t.name, description: t.description ?? '' };
+    });
 
     const contents: Array<Record<string, unknown>> = [
       ...history.slice(-8).map((h) => ({
@@ -1301,10 +1306,26 @@ async function runWithLiveLlm(ctx: {
   };
 }
 
+const GEMINI_UNSUPPORTED_SCHEMA_KEYS = new Set([
+  '$schema',
+  '$defs',
+  'definitions',
+  'additionalProperties',
+  'default',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'const',
+  'examples',
+  'title',
+  'propertyNames',
+  'patternProperties',
+  'unevaluatedProperties',
+]);
+
 function cleanSchemaForGemini(schema: Record<string, unknown>): Record<string, unknown> {
   const clone: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(schema)) {
-    if (k === '$schema' || k === 'additionalProperties' || k === 'default') continue;
+    if (GEMINI_UNSUPPORTED_SCHEMA_KEYS.has(k)) continue;
     if (Array.isArray(v)) {
       clone[k] = v.map((item) =>
         item && typeof item === 'object' ? cleanSchemaForGemini(item as Record<string, unknown>) : item

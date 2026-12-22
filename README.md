@@ -24,7 +24,7 @@ npm start            # starts server on http://localhost:3000 (auto-seeds SQLite
 
 Optional: copy `.env.example` to `.env` and add any one of:
 - `GEMINI_API_KEY` (default model: `gemini-2.5-flash`)
-- `GROQ_API_KEY` (default model: `llama-3.3-70b-versatile`)
+- `GROQ_API_KEY` (default model: `openai/gpt-oss-120b`)
 - `OPENROUTER_API_KEY` (default model: `google/gemini-2.5-flash`)
 - `OPENAI_API_KEY` (default model: `gpt-4o-mini`)
 

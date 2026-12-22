@@ -1225,21 +1225,56 @@ async function runWithLiveLlm(ctx: {
     { role: 'user', content: message },
   ];
 
+  let activeModel = model;
   let finalReply = '';
   for (let step = 0; step < 6; step++) {
-    const resp = await fetch(baseUrl, {
+    let resp = await fetch(baseUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model,
+        model: activeModel,
         messages,
         tools: openAiTools,
         tool_choice: 'auto',
       }),
     });
+    if (!resp.ok && resp.status === 404 && provider === 'groq') {
+      // Auto-discover a live tool-capable Groq model if the default was deprecated
+      try {
+        const listResp = await fetch('https://api.groq.com/openai/v1/models', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+        if (listResp.ok) {
+          const listJson = (await listResp.json()) as { data?: Array<{ id: string }> };
+          const ids = (listJson.data ?? []).map((m) => m.id).filter((id) => !/whisper|guard|tts|embed|vision/i.test(id));
+          const preferred =
+            ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'].find((p) => ids.includes(p)) ??
+            ids.find((id) => /gpt-oss|llama|qwen|mixtral/i.test(id)) ??
+            ids[0];
+          if (preferred && preferred !== activeModel) {
+            activeModel = preferred;
+            resp = await fetch(baseUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify({
+                model: activeModel,
+                messages,
+                tools: openAiTools,
+                tool_choice: 'auto',
+              }),
+            });
+          }
+        }
+      } catch {
+        // fall through to original error
+      }
+    }
     if (!resp.ok) throw new Error(`${provider} API HTTP ${resp.status}: ${await resp.text()}`);
     const json = (await resp.json()) as {
       choices?: Array<{

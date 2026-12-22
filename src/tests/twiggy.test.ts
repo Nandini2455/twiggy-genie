@@ -100,6 +100,10 @@ describe('Twiggy & Genie End-to-End Suite', () => {
         'track_order',
         'view_cart',
       ]);
+      for (const tool of tools) {
+        assert.ok(tool.inputSchema, `${tool.name} missing inputSchema`);
+        assert.ok(tool.outputSchema, `${tool.name} missing outputSchema`);
+      }
     } finally {
       await mcp.close();
     }

@@ -30,6 +30,7 @@ import {
   getOrder,
   getTimeOfDaySuggestion,
   getUserPreferences,
+  getWeatherAwareSuggestion,
   listOrders,
   placeOrder,
   previewOrder,
@@ -366,14 +367,25 @@ export function createApp(db: DatabaseSync, options: { getSelfBaseUrl?: () => st
     }
   });
 
-  // Bonus: Time-of-day suggestions
-  app.get('/api/suggestions', auth, (req: AuthedRequest, res) => {
-    const suggestion = getTimeOfDaySuggestion();
-    const prefs = getUserPreferences(db, req.user!);
-    res.json({
-      ...suggestion,
-      usual: prefs.favoriteDishes[0] ?? null,
-    });
+  // Bonus: Time-of-day + live weather suggestions (Open-Meteo, zero API key)
+  app.get('/api/suggestions', auth, async (req: AuthedRequest, res) => {
+    try {
+      const user = req.user!;
+      const suggestion = await getWeatherAwareSuggestion(user.city, user.lat, user.lng);
+      const prefs = getUserPreferences(db, user);
+      res.json({
+        ...suggestion,
+        usual: prefs.favoriteDishes[0] ?? null,
+      });
+    } catch {
+      const fallback = getTimeOfDaySuggestion();
+      const prefs = getUserPreferences(db, req.user!);
+      res.json({
+        ...fallback,
+        weather: null,
+        usual: prefs.favoriteDishes[0] ?? null,
+      });
+    }
   });
 
   // Bonus: Group orders via shareable link

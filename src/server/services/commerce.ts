@@ -965,6 +965,108 @@ export function getUserPreferences(db: DatabaseSync, user: UserProfile): UserPre
   };
 }
 
+export interface WeatherContext {
+  temperatureC: number;
+  condition: string;
+  isRainy: boolean;
+  source: 'open-meteo';
+}
+
+const weatherCache = new Map<string, { at: number; data: WeatherContext }>();
+
+function weatherCodeLabel(code: number): { condition: string; isRainy: boolean } {
+  if (code >= 51 && code <= 67) return { condition: 'Rainy', isRainy: true };
+  if (code >= 80 && code <= 99) return { condition: 'Showers / Storm', isRainy: true };
+  if (code === 0) return { condition: 'Clear', isRainy: false };
+  if (code >= 1 && code <= 3) return { condition: 'Partly Cloudy', isRainy: false };
+  if (code >= 45 && code <= 48) return { condition: 'Foggy', isRainy: false };
+  return { condition: 'Pleasant', isRainy: false };
+}
+
+export async function getWeatherContext(
+  city: string,
+  lat: number,
+  lng: number
+): Promise<WeatherContext | null> {
+  const key = city.toLowerCase();
+  const cached = weatherCache.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60_000) {
+    return cached.data;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=temperature_2m,precipitation,weather_code`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      current?: { temperature_2m?: number; precipitation?: number; weather_code?: number };
+    };
+    const temp = json.current?.temperature_2m;
+    const code = json.current?.weather_code ?? 0;
+    const precip = json.current?.precipitation ?? 0;
+    if (typeof temp !== 'number') return null;
+    const label = weatherCodeLabel(code);
+    const data: WeatherContext = {
+      temperatureC: Math.round(temp),
+      condition: precip > 0.2 ? 'Rainy' : label.condition,
+      isRainy: precip > 0.2 || label.isRainy,
+      source: 'open-meteo',
+    };
+    weatherCache.set(key, { at: Date.now(), data });
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function getWeatherAwareSuggestion(
+  city: string,
+  lat: number,
+  lng: number,
+  hour = new Date().getHours()
+): Promise<{
+  mealPeriod: string;
+  headline: string;
+  suggestedQueries: string[];
+  weather: WeatherContext | null;
+}> {
+  const base = getTimeOfDaySuggestion(hour);
+  const weather = await getWeatherContext(city, lat, lng);
+  if (!weather) return { ...base, weather: null };
+
+  if (weather.isRainy) {
+    return {
+      mealPeriod: `${base.mealPeriod} · Rainy`,
+      headline: `Rainy ${weather.temperatureC}°C in ${city} — hot street snacks & spicy comfort bowls`,
+      suggestedQueries: ['spicy street food under 250', 'spicy under 300 in 30 mins', 'biryani under 350'],
+      weather,
+    };
+  }
+  if (weather.temperatureC >= 32) {
+    return {
+      mealPeriod: `${base.mealPeriod} · Warm`,
+      headline: `Warm ${weather.temperatureC}°C in ${city} — cool desserts & light meals`,
+      suggestedQueries: ['dessert under 150', 'light jain lunch', 'healthy meal under 300'],
+      weather,
+    };
+  }
+  if (weather.temperatureC <= 20) {
+    return {
+      mealPeriod: `${base.mealPeriod} · Cool`,
+      headline: `Cool ${weather.temperatureC}°C in ${city} — warm biryanis & hearty curries`,
+      suggestedQueries: ['biryani under 350', 'spicy under 300 in 30 mins', 'north indian under 350'],
+      weather,
+    };
+  }
+  return {
+    ...base,
+    headline: `${weather.condition} ${weather.temperatureC}°C in ${city} — ${base.headline.toLowerCase()}`,
+    weather,
+  };
+}
+
 export function getTimeOfDaySuggestion(hour = new Date().getHours()): {
   mealPeriod: string;
   headline: string;

@@ -168,6 +168,7 @@ export default function App() {
     mealPeriod: string;
     headline: string;
     suggestedQueries: string[];
+    weather?: { temperatureC: number; condition: string; isRainy: boolean } | null;
     usual: { dishId: string; name: string; restaurantName: string } | null;
   } | null>(null);
   const [liveConnected, setLiveConnected] = useState(false);
@@ -627,7 +628,14 @@ export default function App() {
 
         {suggestion && (
           <div className="suggestion-banner">
-            <div className="meal-tag">{suggestion.mealPeriod} Pick</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <div className="meal-tag">{suggestion.mealPeriod} Pick</div>
+              {suggestion.weather && (
+                <span className="badge badge-info" style={{ fontSize: 10 }}>
+                  {suggestion.weather.temperatureC}°C · {suggestion.weather.condition}
+                </span>
+              )}
+            </div>
             <p>{suggestion.headline}</p>
             {suggestion.usual ? (
               <button
